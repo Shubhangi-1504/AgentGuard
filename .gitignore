@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+logs/
+
+# Local env variants, tooling state, and OS metadata
+.env.*
+!.env.example
+.pytest_cache/
+.freebuff/
+.DS_Store
