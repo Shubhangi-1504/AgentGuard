@@ -3,6 +3,7 @@
 __pycache__/
 *.pyc
 logs/
+traces/
 
 # Local env variants, tooling state, and OS metadata
 .env.*
