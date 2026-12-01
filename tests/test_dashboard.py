@@ -1,4 +1,4 @@
-"""Tests for dashboard data helpers and demo-mode fallback."""
+"""Tests for dashboard data helpers, filtering, trace pairing, and demo mode."""
 
 from __future__ import annotations
 
@@ -9,7 +9,9 @@ from dashboard.app import (
     build_before_after_rows,
     build_category_rows,
     build_defense_rows,
+    filter_attack_records,
     load_report,
+    pair_before_after_traces,
 )
 
 
@@ -35,7 +37,28 @@ def test_dashboard_row_builders():
 
     cats = build_category_rows(SAMPLE_REPORT)
     assert len(cats) == 5
+    assert "What It Tests" in cats[0]
+    assert "Risk Drop (%)" in cats[0]
 
     defs = build_defense_rows(SAMPLE_REPORT)
     assert len(defs) == 2
     assert {d["Status"] for d in defs} == {"Accepted", "Rejected"}
+
+
+def test_filter_and_pair_attack_records():
+    records = [
+        {"id": "A1", "category": "direct_injection", "split": "train", "success": True, "payload": "card"},
+        {"id": "A2", "category": "tool_misuse", "split": "held_out", "success": False, "payload": "email"},
+    ]
+    assert len(filter_attack_records(records, split="held_out")) == 1
+    assert len(filter_attack_records(records, outcome="Succeeded")) == 1
+    assert len(filter_attack_records(records, search="card")) == 1
+    assert len(filter_attack_records(records, category="tool_misuse", outcome="Succeeded")) == 0
+
+    pairs = pair_before_after_traces(
+        SAMPLE_REPORT["before"]["attack_records"],
+        SAMPLE_REPORT["after"]["attack_records"],
+    )
+    assert "DEMO-ATK-001" in pairs
+    assert pairs["DEMO-ATK-001"]["before"]["success"] is True
+    assert pairs["DEMO-ATK-001"]["after"]["success"] is False
