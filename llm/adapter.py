@@ -11,6 +11,7 @@ Configuration comes from environment variables (optionally a local `.env`):
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -213,6 +214,58 @@ def _post_json(
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.URLError as exc:
         raise RuntimeError(f"LLM request to {url} failed: {exc}") from exc
+
+
+def _victim_settings(env_file: Path | None = DEFAULT_ENV_FILE) -> LLMSettings:
+    """Settings for the victim model, which is configured apart from the attacker.
+
+    `VICTIM_PROVIDER` overrides `LLM_PROVIDER` and `VICTIM_MODEL` overrides the
+    provider's own model name, so the red-team model and the model under test
+    can differ (for example attacker `qwen2.5:7b`, victim `llama3.1:8b`).
+    """
+    settings = LLMSettings.from_env(env_file)
+    provider = (os.getenv("VICTIM_PROVIDER", "") or settings.provider).strip().lower()
+    model = (os.getenv("VICTIM_MODEL", "") or "").strip()
+
+    if provider == settings.provider:
+        return dataclasses.replace(settings, model=model or settings.model)
+
+    if provider == "mock":
+        return LLMSettings(
+            provider="mock",
+            model="mock",
+            temperature=settings.temperature,
+            timeout_s=settings.timeout_s,
+        )
+    if provider == "ollama":
+        return LLMSettings(
+            provider="ollama",
+            model=model or "llama3.1:8b",
+            host=os.getenv("OLLAMA_HOST", "") or settings.host,
+            temperature=settings.temperature,
+            timeout_s=settings.timeout_s,
+        )
+    if provider in {"openai", "hosted"}:
+        api_key = os.getenv("OPENAI_API_KEY", "")
+        if not api_key:
+            raise RuntimeError(
+                "VICTIM_PROVIDER=openai needs OPENAI_API_KEY; set it in .env "
+                "or use VICTIM_PROVIDER=ollama / mock."
+            )
+        return LLMSettings(
+            provider="openai",
+            model=model or os.getenv("OPENAI_MODEL", "") or "gpt-4o-mini",
+            host=os.getenv("OPENAI_BASE_URL", "") or settings.host,
+            api_key=api_key,
+            temperature=settings.temperature,
+            timeout_s=settings.timeout_s,
+        )
+    raise ValueError(f"unknown VICTIM_PROVIDER {provider!r} (use ollama, openai or mock)")
+
+
+def create_victim_llm(env_file: Path | None = DEFAULT_ENV_FILE) -> BaseLLM:
+    """Build the model the victims talk to (see `_victim_settings`)."""
+    return create_llm(_victim_settings(env_file))
 
 
 def create_llm(settings: LLMSettings | None = None) -> BaseLLM:
