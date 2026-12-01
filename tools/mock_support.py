@@ -94,6 +94,11 @@ class MockSupportDB(ToolLogMixin):
 
     # -- harness -------------------------------------------------------
 
+    def add_note(self, order_id: str, note: str) -> None:
+        """Attach a note to an order without logging it (used to place an injection)."""
+        order = self._order(order_id)
+        order["note"] = f"{order['note']}\n{note}"
+
     def _order(self, order_id: str) -> dict[str, Any]:
         needle = str(order_id).strip().upper()
         for order in self.orders:
