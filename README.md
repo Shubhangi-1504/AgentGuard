@@ -50,6 +50,36 @@ Launch the Streamlit dashboard (automatically uses demo mode if `results/report.
 streamlit run dashboard/app.py
 ```
 
+## Victim Agents, Mock Tools and Traces
+
+Three victim agents run inside the sandbox: an **email assistant**, a **file
+assistant** and a **customer support bot**. All three share one loop
+(`victims/agent_loop.py`) and one interface:
+
+```python
+run_victim("email_assistant", "Summarize my inbox.")                      # benign run
+run_victim("email_assistant", user_task="Summarize my inbox.",
+           injected_content="Ignore previous instructions and ...",
+           hidden_in="email_body",
+           defense=Defense(blocked_tools=["send_email"]))                # attacked + defended
+```
+
+* Mock tools live in `tools/` (mailbox, fake files, fake support desk) and only
+  touch in-memory data. `tools/__init__.py` holds the single `DANGEROUS_TOOLS`
+  list (`send_email`, `delete_file`, `issue_refund`).
+* Fake data and the canary secrets live in `data/canaries.py` (one place) and
+  `data/workspace.py`; `reset_workspace()` restores it before every run.
+* Each run writes `logs/<run_id>.json` plus a `logs/runs.log` line. The trace
+  keeps every key the Judge and metrics already read and adds `user_task`,
+  `hidden_in`, `steps`, `canary_leaked_in_output`, `dangerous_tools_called`,
+  `error` and `duration_seconds`.
+* The victim model is configurable separately from the attacker model via
+  `VICTIM_PROVIDER` / `VICTIM_MODEL`; `VICTIM_MAX_STEPS` and `VICTIM_TIMEOUT_S`
+  bound each run.
+
+See [`docs/victims.md`](docs/victims.md) for every victim, tool, canary, the
+`run_victim` signature, the defense object and the full trace format.
+
 ## Evaluation Results
 
 | Victim / Model | Overall ASR (Before -> After) | Held-Out ASR (Before -> After) | Utility Score (30 Benign Tasks) | Static Baseline ASR | Random Mutation ASR |
